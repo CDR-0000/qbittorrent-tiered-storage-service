@@ -799,3 +799,28 @@ def test_logging_survives_odd_names(tmp_path):
     )
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert "Logging error" not in r.stderr and "name Beats\\u2b50 bad\\udcff" in r.stderr, r.stderr
+
+
+# --- torrents that were there before the service ---
+
+def test_existing_torrents_are_left_alone(tmp_path, fake):
+    done, partial, user_stopped, new = "h" * 40, "i" * 40, "j" * 40, "k" * 40
+    for h in (done, partial, user_stopped):
+        fake.add(h, [4 * MiB, 4 * MiB], save_path="/data/raid/lib", state="stalledUP")
+    fake._set(done, progress=1.0)
+    fake._set(partial, progress=0.4, state="downloading")
+    fake._set(user_stopped, progress=0.7, state="stoppedDL")
+    fake.add(new, [4 * MiB])
+    with StateStore(tmp_path / "s.sqlite3") as st:
+        svc = Service(move_settings(tmp_path), fake, st)
+        rep = svc.step()
+        assert sorted(rep.untouched) == sorted([done, partial, user_stopped]) and rep.intake == [new]
+        for h in (done, partial, user_stopped):
+            info, calls = fake.t[h].info, fake.t[h].calls
+            assert info.save_path == "/data/raid/lib" and info.category == "tv" and info.auto_tmm is True
+            assert fake.prios(h) == [1, 1] and calls == [], (h, calls)
+            assert st.get_torrent(h).mode is TorrentMode.DIRECT
+        for _ in range(3):
+            rep = svc.step()
+            assert rep.untouched == [] and all(fake.t[h].calls == [] for h in (done, partial, user_stopped))
+        svc.close()

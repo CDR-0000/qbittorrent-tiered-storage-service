@@ -48,6 +48,7 @@ START_CONFIRM_SECONDS = 10.0
 class StepReport:
     intake: list[str] = field(default_factory=list)          # hashes taken over (tiered)
     direct: list[str] = field(default_factory=list)          # hashes left untiered
+    untouched: list[str] = field(default_factory=list)       # already had data when first seen: left alone
     waiting_metadata: list[str] = field(default_factory=list)
     forgotten: list[str] = field(default_factory=list)
     completed: list[tuple[str, int]] = field(default_factory=list)
@@ -185,6 +186,9 @@ class Service:
             if rec.hash not in rep.intake:
                 self._maybe_resume(rec, live[rec.hash], rep)
 
+        if rep.untouched:
+            log.info("left %d torrent(s) alone that already had data when first seen "
+                     "(only new torrents are tiered)", len(rep.untouched))
         rep.committed = committed_bytes(self._views(tiered), self.s.boundary_margin_pieces)
         if rep.admitted or rep.completed or rep.intake or rep.direct or rep.moved or rep.copied or rep.finalized:
             log.info("step: intake=%d direct=%d completed=%d copied=%d moved=%d admitted=%d "
@@ -198,11 +202,24 @@ class Service:
         if not t.has_metadata or t.state in UNSETTLED_STATES:
             rep.waiting_metadata.append(t.hash)
             return
+        if rec is None and t.progress > 0:
+            # Already has data: a torrent from before this service was installed (a whole
+            # seeding library, perhaps), one re-added over existing files, or one that started
+            # downloading because the stop condition is not set. Taking it over would move its
+            # data to the SSD. Leave it exactly as it is.
+            self.state.upsert_torrent(t.hash, t.name, t.save_path, t.save_path, category=t.category,
+                                      original_auto_tmm=t.auto_tmm, added_on=t.added_on)
+            self.state.set_torrent_mode(t.hash, TorrentMode.DIRECT)
+            rep.untouched.append(t.hash)
+            if t.progress < 1.0 and t.state not in STOPPED_STATES:
+                log.warning("%s (%s) was already downloading when first seen (%.1f%%); leaving it untiered. "
+                            "Is qBit's torrent stop condition set to Metadata received?",
+                            t.hash[:8], t.name, t.progress * 100)
+            else:
+                log.debug("%s (%s) already has data (%.1f%%); leaving it alone", t.hash[:8], t.name, t.progress * 100)
+            return
         files = self.qbit.files(t.hash)
         if rec is None:
-            if t.state not in STOPPED_STATES and t.progress > 0:
-                log.warning("%s (%s) was already downloading before intake (state %s, %.1f%%); "
-                            "is torrent_stop_condition set?", t.hash[:8], t.name, t.state, t.progress * 100)
             rec = self.state.upsert_torrent(
                 t.hash, t.name, t.save_path, t.save_path,
                 category=t.category, original_auto_tmm=t.auto_tmm,
