@@ -198,7 +198,12 @@ column, **Overall Progress**: the share of the *whole* torrent that is done.
 1. Mount the `tiered-webui` volume as in the example above.
 2. After tiered-qbit has started once (it fills the volume when it starts), in qBittorrent:
    **Options → WebUI → Use alternative WebUI**, files location `/tiered-webui`.
-3. Right-click any column header and tick **Overall Progress**.
+3. Right-click any column header and tick **Overall Progress** (it is listed right under
+   *Progress*).
+
+Not in the list? Then the browser is still on the built-in WebUI: check that *Use
+alternative WebUI* is ticked and saved, then reload the page with Ctrl+F5 (the old WebUI may
+be cached). `docker exec qbittorrent ls /tiered-webui` should show `private` and `public`.
 
 The WebUI is built from qBittorrent 5.3.1. For another qBittorrent version, build the image
 with `--build-arg QBT_WEBUI_TAG=release-x.y.z` so the WebUI matches.
