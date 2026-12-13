@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tiered-qbit"
+version = "0.1.0"
+description = "Tiered storage companion service for qBittorrent (SSD staging, RAID seeding)"
+requires-python = ">=3.12"
+license = "GPL-3.0-or-later"
+readme = "README.md"
+dependencies = [
+    "qbittorrent-api>=2025.1",
+    "pydantic>=2.6",
+    "pydantic-settings>=2.2",
+    "PyYAML>=6.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/CDR-0000/qbittorrent-tiered-storage-service"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "torf>=4.2",
+]
+
+[project.scripts]
+tiered-qbit = "tiered_qbit.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "integration: needs the throwaway qBittorrent containers from testenv/ running",
+]
+addopts = "-ra"

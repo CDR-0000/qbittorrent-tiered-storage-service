@@ -1,0 +1,49 @@
+# Throwaway qBittorrent instance for developing the tiered-storage service.
+# Run on Linux (or WSL) with Docker:
+#   cd testenv   (from the repository root)
+#   docker compose up -d
+# Data lives in the WSL filesystem (QBT_TEST_ROOT, default ~/qbt-tiered-test) for speed
+# and real Linux rename/hardlink semantics. ssd and raid are separate bind mounts, so a
+# move between tiers is a cross-mount copy, as it will be on the real server.
+name: qbt-tiered-test
+
+services:
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:5.3.1_v2.1.3-ls493
+    container_name: qbt-tiered-test
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Etc/UTC
+      # Same port inside and outside: qBit rejects a Host header whose port differs.
+      - WEBUI_PORT=18080
+      - TORRENTING_PORT=16881
+    volumes:
+      - ${QBT_TEST_ROOT:-~/qbt-tiered-test}/config:/config
+      - ${QBT_TEST_ROOT:-~/qbt-tiered-test}/data/ssd:/data/ssd
+      - ${QBT_TEST_ROOT:-~/qbt-tiered-test}/data/raid:/data/raid
+    ports:
+      - "18080:18080"
+      - "16881:16881"
+      - "16881:16881/udp"
+    restart: unless-stopped
+
+  # Second instance that seeds generated test payloads to the one above.
+  seeder:
+    image: lscr.io/linuxserver/qbittorrent:5.3.1_v2.1.3-ls493
+    container_name: qbt-tiered-seeder
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Etc/UTC
+      - WEBUI_PORT=18081
+      - TORRENTING_PORT=16882
+    volumes:
+      - ${QBT_TEST_ROOT:-~/qbt-tiered-test}/seeder/config:/config
+      - ${QBT_TEST_ROOT:-~/qbt-tiered-test}/seeder/data:/data
+    ports:
+      - "18081:18081"
+      - "16882:16882"
+      - "16882:16882/udp"
+    restart: unless-stopped
+

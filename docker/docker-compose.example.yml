@@ -1,0 +1,71 @@
+# Example: qBittorrent + tiered-qbit side by side.
+#
+# Host paths (change to yours):
+#   /mnt/ssd/qbt-staging   a folder on the fast SSD, used only for downloads in progress
+#   /mnt/raid              the big array: final downloads and your media library
+#
+# Both containers mount them at the SAME container paths (/data/ssd and /data/raid).
+# tiered-qbit replaces finished files on the SSD with symlinks to their RAID copies, and
+# qBit follows those symlinks, so the paths must mean the same thing in both containers.
+# (If the service cannot see the disks at qBit's paths, set TIERED_QBIT_PATH_MAP.)
+#
+# qBittorrent settings this needs (Options in the WebUI):
+#   Downloads -> When adding a torrent -> Torrent stop condition: "Metadata received"
+#   Downloads -> "Keep incomplete torrents in": off
+#   Default save path / category paths: under /data/raid (e.g. /data/raid/downloads/...)
+# tiered-qbit checks these at startup and logs a warning for each one that is off
+# (TIERED_APPLY_QBIT_PREFS=true lets it set the stop condition itself).
+#
+# Sonarr/Radarr keep talking to qBittorrent as usual.
+
+services:
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: qbittorrent
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Etc/UTC
+      # The WebUI port inside the container must equal the one you connect to:
+      # qBit rejects requests whose Host header carries a different port.
+      - WEBUI_PORT=8080
+      - TORRENTING_PORT=6881
+    volumes:
+      - ./qbittorrent/config:/config
+      - /mnt/ssd/qbt-staging:/data/ssd
+      - /mnt/raid:/data/raid
+      # Optional "Overall Progress" column (share of the whole torrent, skipped files
+      # included): Options -> WebUI -> Use alternative WebUI -> /tiered-webui
+      - tiered-webui:/tiered-webui:ro
+    ports:
+      - "8080:8080"
+      - "6881:6881"
+      - "6881:6881/udp"
+    restart: unless-stopped
+
+  tiered-qbit:
+    image: ghcr.io/cdr-0000/qbittorrent-tiered-storage-service:latest
+    container_name: tiered-qbit
+    depends_on: [qbittorrent]
+    environment:
+      - PUID=1000                    # same owner as qBittorrent's files
+      - PGID=1000
+      - TZ=Etc/UTC
+      - TIERED_QBIT_URL=http://qbittorrent:8080
+      - TIERED_QBIT_USERNAME=admin
+      - TIERED_QBIT_PASSWORD=change-me     # or put it in /config/config.yaml
+      - TIERED_SSD_STAGING_PATH=/data/ssd/staging
+      - TIERED_SSD_QUOTA_BYTES=400GiB      # leave headroom below the SSD's real size
+      # - TIERED_OVERSIZE_POLICY=direct    # or hold
+      # - TIERED_MOVE_BANDWIDTH_BYTES=150MB
+      # - TIERED_MAX_CONCURRENT_MOVES=1    # copies to the RAID at once; keep 1 for SMR drives
+      # - TIERED_HIDE_FROM_ARR=true
+    volumes:
+      - ./tiered-qbit/config:/config       # state db (+ optional config.yaml)
+      - /mnt/ssd/qbt-staging:/data/ssd
+      - /mnt/raid:/data/raid
+      - tiered-webui:/webui                # the patched WebUI is copied here at start
+    restart: unless-stopped
+
+volumes:
+  tiered-webui:

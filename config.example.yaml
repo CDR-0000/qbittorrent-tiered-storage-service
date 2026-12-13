@@ -1,0 +1,24 @@
+# Example config. Every key can also be set as an env var: TIERED_<KEY_IN_CAPS>.
+qbit_url: http://localhost:18080
+qbit_username: admin
+# qbit_password: set TIERED_QBIT_PASSWORD instead of writing it here
+ssd_staging_path: /data/ssd
+raid_path_map:
+  /data/raid: /data/raid
+ssd_quota_bytes: 50GiB
+# A file bigger than the quota: "direct" = leave the whole torrent untiered,
+# "hold" = keep that file skipped and log a warning.
+oversize_policy: direct
+# Pieces reserved per boundary between a skipped and an admitted file (part-file data).
+boundary_margin_pieces: 1
+# qBit path prefix -> this service's path prefix (empty if both see the same paths)
+qbit_path_map: {}
+max_concurrent_moves: 1
+# move_bandwidth_bytes: 100MB
+finalize_enabled: true
+hide_from_arr: true
+staging_category: tiered-staging
+delete_raid_on_torrent_delete: mirror   # or: never
+poll_interval_seconds: 10
+state_db_path: ./tiered_qbit.sqlite3
+log_level: INFO

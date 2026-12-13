@@ -1,0 +1,31 @@
+diff --git a/src/webui/www/private/scripts/dynamicTable.js b/src/webui/www/private/scripts/dynamicTable.js
+index 02e9fe7..740e7ae 100644
+--- a/src/webui/www/private/scripts/dynamicTable.js
++++ b/src/webui/www/private/scripts/dynamicTable.js
+@@ -1201,6 +1201,7 @@ window.qBittorrent.DynamicTable ??= (() => {
+             this.newColumn("size", "", "QBT_TR(Size)QBT_TR[CONTEXT=TransferListModel]", 100, true);
+             this.newColumn("total_size", "", "QBT_TR(Total Size)QBT_TR[CONTEXT=TransferListModel]", 100, false);
+             this.newColumn("progress", "", "QBT_TR(Progress)QBT_TR[CONTEXT=TransferListModel]", 85, true);
++            this.newColumn("total_progress", "", "QBT_TR(Overall Progress)QBT_TR[CONTEXT=TransferListModel]", 85, false);
+             this.newColumn("status", "", "QBT_TR(Status)QBT_TR[CONTEXT=TransferListModel]", 100, true);
+             this.newColumn("num_seeds", "", "QBT_TR(Seeds)QBT_TR[CONTEXT=TransferListModel]", 100, true);
+             this.newColumn("num_leechs", "", "QBT_TR(Peers)QBT_TR[CONTEXT=TransferListModel]", 100, true);
+@@ -1513,6 +1514,18 @@ window.qBittorrent.DynamicTable ??= (() => {
+             };
+             this.columns["progress"].staticWidth = 100;
+ 
++            // total_progress (tiered-qbit): share of the whole torrent on disk, files set to
++            // "Do not download" included (Progress counts only the selected files)
++            this.columns["total_progress"].dataProperties = ["completed", "total_size"];
++            this.columns["total_progress"].getRowValue = function(row, pos) {
++                if (pos !== undefined)
++                    return row["full_data"][this.dataProperties[pos]];
++                const total = row["full_data"]["total_size"];
++                return (total > 0) ? Math.min(1, row["full_data"]["completed"] / total) : 0;
++            };
++            this.columns["total_progress"].updateTd = this.columns["progress"].updateTd;
++            this.columns["total_progress"].staticWidth = 100;
++
+             // num_seeds
+             this.columns["num_seeds"].updateTd = displaySeeds;
+             this.columns["num_seeds"].compareRows = compareSeeds;
