@@ -121,20 +121,48 @@ A fuller, commented version is in [`docker/docker-compose.example.yml`](docker/d
 
 In qBittorrent's WebUI, under **Options**:
 
-| Where | Setting | Value |
-|---|---|---|
-| Downloads → When adding a torrent | Torrent stop condition | **Metadata received** |
-| Downloads | Keep incomplete torrents in | **off** |
-| Downloads | Default Save Path, category paths | under the RAID, e.g. `/data/raid/downloads` |
+| Where | Setting | Value | Why |
+|---|---|---|---|
+| Downloads → When adding a torrent | Torrent stop condition | **Metadata received** | new torrents wait for tiered-qbit instead of writing to the RAID at once |
+| Downloads | Keep incomplete torrents in | **off** | otherwise downloads go to that folder, not the SSD |
+| Downloads | Default Save Path, category paths | **on the RAID**, e.g. `/data/raid/downloads` | that is where finished files end up |
+| Categories (right-click → Edit category) | incomplete save path | **empty** | same reason, per category |
+| Advanced | Disk IO type | **POSIX-compliant** (recommended) | the configuration the full test suite runs on |
+| BitTorrent → Torrent Queueing | Maximum active torrents | comfortably above *Maximum active downloads* | the total includes seeding torrents; files switched on for a torrent qBittorrent keeps queued hold SSD space |
 
-tiered-qbit checks these when it starts and logs a warning for each one that is wrong. With
-`TIERED_APPLY_QBIT_PREFS=true` it sets the stop condition itself.
+tiered-qbit checks the first two when it starts and logs a warning for each one that is
+wrong. With `TIERED_APPLY_QBIT_PREFS=true` it sets the stop condition itself.
 
-That's it. Add a torrent (or let Sonarr/Radarr add one) and watch the log:
+### Adding it to an existing qBittorrent, step by step
 
-```
-docker compose logs -f tiered-qbit
-```
+Torrents that are already in qBittorrent when tiered-qbit first starts, finished or still
+downloading, are **left alone**: only torrents added afterwards go through the SSD. Your
+existing library is never touched.
+
+1. *(Optional)* Set **Disk IO type** to POSIX-compliant and restart qBittorrent. Nothing
+   else changes for your downloads.
+2. Create the SSD staging folder, owned by the same user and group as qBittorrent's files
+   (`PUID`/`PGID`), e.g. `sudo mkdir -p /mnt/ssd/qbt-staging && sudo chown 1000:1000 /mnt/ssd/qbt-staging`.
+   It must **not** be inside the RAID folder.
+3. Add the staging mount to qBittorrent and add the tiered-qbit service (as in the example
+   above), with the same `PUID`, `PGID` and `UMASK` as qBittorrent.
+4. **Right before you start it**, set the **Torrent stop condition** to *Metadata received*.
+   (Not earlier: from then on every new torrent waits for tiered-qbit to start it, so
+   without tiered-qbit running, new downloads would just sit there stopped.)
+5. Start the stack, and watch the log:
+
+   ```
+   docker compose up -d
+   docker compose logs -f tiered-qbit
+   ```
+
+   On the first start it reports how many existing torrents it left alone and warns about
+   any qBittorrent setting from the table above that is wrong.
+6. *(Optional)* Switch on the [Overall Progress column](#optional-the-overall-progress-column).
+
+To stop using it, set the stop condition back to *None* and stop the container. Torrents
+that are still staged are best finished first (or removed); finished ones are already plain
+qBittorrent torrents.
 
 ### Optional: the "Overall Progress" column
 
@@ -144,8 +172,8 @@ much lower numbers. The image includes a copy of qBittorrent's own WebUI with on
 column, **Overall Progress**: the share of the *whole* torrent that is done.
 
 1. Mount the `tiered-webui` volume as in the example above.
-2. In qBittorrent: **Options → WebUI → Use alternative WebUI**, files location
-   `/tiered-webui`.
+2. After tiered-qbit has started once (it fills the volume when it starts), in qBittorrent:
+   **Options → WebUI → Use alternative WebUI**, files location `/tiered-webui`.
 3. Right-click any column header and tick **Overall Progress**.
 
 The WebUI is built from qBittorrent 5.3.1. For another qBittorrent version, build the image
