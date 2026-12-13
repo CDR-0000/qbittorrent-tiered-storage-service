@@ -164,6 +164,30 @@ To stop using it, set the stop condition back to *None* and stop the container. 
 that are still staged are best finished first (or removed); finished ones are already plain
 qBittorrent torrents.
 
+### Day-to-day use
+
+Use Sonarr, Radarr and qBittorrent as before: searching, grabbing and importing all work the
+same, and torrents you add to qBittorrent by hand go through the SSD too. What looks
+different:
+
+- **The ARR queue looks empty while a torrent downloads.** It sits in the `tiered-staging`
+  category, which the ARR apps don't watch, until every file is on the RAID and it is handed
+  back. Then it shows up as completed and is imported. Follow its progress in qBittorrent.
+- **qBittorrent's Progress bar jumps around** on big torrents, because only some files are
+  switched on at a time. The [Overall Progress column](#optional-the-overall-progress-column)
+  shows the real total.
+- **Files bigger than the quota** download straight to their final folder, as without
+  tiered-qbit (with the default `TIERED_OVERSIZE_POLICY=direct`).
+
+While a torrent is in `tiered-staging`, **don't**:
+
+- change its category or save location by hand;
+- turn Automatic Torrent Management back on for it.
+
+Both would move its files behind tiered-qbit's back. Stopping it is fine (it stays stopped
+until you start it), and so is removing it: removed *with* its files, the copies already moved
+to the RAID are cleaned up too.
+
 ### Optional: the "Overall Progress" column
 
 qBittorrent's *Progress* bar only counts the files that are switched on. While tiered-qbit
