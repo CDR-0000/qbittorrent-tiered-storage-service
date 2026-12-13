@@ -824,3 +824,14 @@ def test_existing_torrents_are_left_alone(tmp_path, fake):
             rep = svc.step()
             assert rep.untouched == [] and all(fake.t[h].calls == [] for h in (done, partial, user_stopped))
         svc.close()
+
+
+def test_startup_warnings_are_logged_once(tmp_path, fake, caplog):
+    fake.prefs["torrent_stop_condition"] = "None"
+    with StateStore(tmp_path / "s.sqlite3") as st:
+        svc = Service(move_settings(tmp_path), fake, st)
+        with caplog.at_level("WARNING"):
+            problems = svc.check_startup()
+        assert len(problems) == 1
+        assert sum("stop condition" in r.getMessage() for r in caplog.records) == 1
+        svc.close()

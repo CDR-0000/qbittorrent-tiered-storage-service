@@ -130,7 +130,7 @@ class Service:
                 problems.append(f"qBittorrent {version} is too old: 4.5 or newer is needed (torrent stop condition)")
         except ValueError:
             pass
-        problems += self.check_qbit_prefs()
+        pref_problems = self.check_qbit_prefs()  # logs its own warnings
         staging = self.s.to_local(str(self.s.ssd_staging_path))
         try:
             staging.mkdir(parents=True, exist_ok=True)
@@ -142,6 +142,7 @@ class Service:
                             "and qbit_path_map")
         for p in problems:
             log.warning(p)
+        problems += pref_problems
         return problems
 
     def staging_path(self, torrent_hash: str) -> str:
